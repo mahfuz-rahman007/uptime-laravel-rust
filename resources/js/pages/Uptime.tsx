@@ -1,4 +1,5 @@
-import { Form, usePoll } from '@inertiajs/react';
+import { Form, router } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 
 type Health = 'up' | 'degraded' | 'down';
 
@@ -41,7 +42,7 @@ interface Props {
 }
 
 export default function Uptime({ sites, incidents }: Props) {
-    usePoll(5000, { only: ['sites', 'incidents'] });
+    const updatedAt = useLiveUpdates();
 
     const latest = sites.flatMap((site) => site.checks.slice(-1));
     const up = latest.filter((check) => check.health !== 'down');
@@ -52,6 +53,10 @@ export default function Uptime({ sites, incidents }: Props) {
                 <header className="flex flex-wrap items-baseline justify-between gap-2">
                     <h1 className="text-2xl font-medium">Uptime wall</h1>
                     <p className="text-sm text-[#706f6c]">
+                        <span className={updatedAt ? 'text-emerald-700' : ''}>
+                            {updatedAt ? `● live · ${updatedAt}` : '○ connecting'}
+                        </span>{' '}
+                        ·{' '}
                         {latest.length === 0
                             ? 'Waiting for the first checks'
                             : `${up.length} of ${latest.length} sites up`}
@@ -74,6 +79,33 @@ export default function Uptime({ sites, incidents }: Props) {
             </main>
         </div>
     );
+}
+
+function useLiveUpdates() {
+    const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+
+    useEffect(() => {
+        const source = new EventSource('/uptime/live');
+
+        source.addEventListener('update', (event) => {
+            if (event.data === '</stream>') {
+                source.close();
+
+                return;
+            }
+
+            router.reload({
+                only: ['sites', 'incidents'],
+                onSuccess: () => setUpdatedAt(new Date().toLocaleTimeString()),
+            });
+        });
+        source.onopen = () => setUpdatedAt(new Date().toLocaleTimeString());
+        source.onerror = () => setUpdatedAt(null);
+
+        return () => source.close();
+    }, []);
+
+    return updatedAt;
 }
 
 function Incidents({ incidents }: { incidents: Incident[] }) {

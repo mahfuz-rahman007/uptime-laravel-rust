@@ -5,13 +5,13 @@ use laravel::prelude::*;
 use laravel::task;
 
 use crate::models::{Health, Site, SiteCheck};
-use crate::services::SiteClient;
+use crate::services::{LiveFeed, RoundFinished, SiteClient};
 use crate::workflows::IncidentWorkflow;
 
 const CONCURRENCY: usize = 10;
 const BODY_LIMIT: usize = 1024 * 1024;
 
-pub async fn check_sites(client: Inject<SiteClient>) -> laravel::Result<()> {
+pub async fn check_sites(client: Inject<SiteClient>, feed: Inject<LiveFeed>) -> laravel::Result<()> {
     let sites = Site::all().await?;
 
     let results = task::map(sites, CONCURRENCY, async |site| {
@@ -20,6 +20,9 @@ pub async fn check_sites(client: Inject<SiteClient>) -> laravel::Result<()> {
         Ok::<_, laravel::Error>((site, status, response_ms, keyword_found))
     })
     .await?;
+
+    let sites = results.len();
+    let mut down = 0;
 
     for (site, status, response_ms, keyword_found) in results {
         let check = create!(SiteCheck {
@@ -31,6 +34,7 @@ pub async fn check_sites(client: Inject<SiteClient>) -> laravel::Result<()> {
         .await?;
 
         if check.health(site.expected_status) == Health::Down {
+            down += 1;
             // The run's unique key keeps one tracker per site while an outage is open.
             IncidentWorkflow { site_id: site.id }
                 .start()
@@ -45,6 +49,12 @@ pub async fn check_sites(client: Inject<SiteClient>) -> laravel::Result<()> {
         .filter(SiteCheck::created_at.lt(cutoff))
         .delete()
         .await?;
+
+    feed.publish(RoundFinished {
+        finished_at: laravel::now().timestamp(),
+        sites,
+        down,
+    });
 
     Ok(())
 }

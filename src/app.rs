@@ -6,7 +6,7 @@ use crate::actions::check_sites;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
-use crate::services::SiteClient;
+use crate::services::{LiveFeed, SiteClient};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -17,6 +17,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_services(|app| {
             app.instance(SiteClient::new());
+            app.instance(LiveFeed::new());
         })
         .with_ticks(|ticks, _| {
             // ponytail: one local server, use the scheduler with on_one_runner if this runs on several...
