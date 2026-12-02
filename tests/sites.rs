@@ -96,3 +96,24 @@ async fn expectations_are_saved_and_validated(app: Application) -> laravel::Resu
 
     Ok(())
 }
+
+#[laravel::test]
+async fn site_writes_are_throttled_per_ip(app: Application) {
+    for _ in 0..10 {
+        app.delete("/sites/999999").await.assert_not_found();
+    }
+
+    app.post("/sites")
+        .form([("url", "https://1.1.1.1")])
+        .await
+        .assert_status(429);
+    app.post("/sites")
+        .with_ip([203, 0, 113, 7])
+        .form([("url", "https://1.1.1.1")])
+        .await
+        .assert_redirect_to("/uptime");
+
+    app.travel(2.minutes());
+
+    app.delete("/sites/999999").await.assert_not_found();
+}

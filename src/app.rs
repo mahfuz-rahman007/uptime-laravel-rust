@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 use laravel::{inertia, model};
 
@@ -38,6 +39,9 @@ pub fn configure() -> ApplicationBuilder {
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
+            });
+            middleware.api(|api| {
+                api.append(Throttle::per_minute(60).bucket("api"));
             });
         })
 }

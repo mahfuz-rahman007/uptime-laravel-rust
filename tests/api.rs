@@ -29,3 +29,20 @@ async fn the_api_lists_each_sites_health(app: Application) -> laravel::Result<()
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_api_is_throttled_per_ip(app: Application) {
+    for _ in 0..60 {
+        app.get("/api/version").await.assert_ok();
+    }
+
+    app.get("/api/version")
+        .await
+        .assert_status(429)
+        .assert_header("x-ratelimit-remaining", "0");
+    app.get("/api/version").with_ip([203, 0, 113, 7]).await.assert_ok();
+
+    app.travel(2.minutes());
+
+    app.get("/api/version").await.assert_ok();
+}

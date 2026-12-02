@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{live, sites, status, test_page, uptime, welcome};
-use laravel::http::middleware::{CacheHeaders, PreventRequestForgery};
+use laravel::http::middleware::{CacheHeaders, PreventRequestForgery, Throttle};
 use laravel::session::StartSession;
 
 pub fn routes(route: &mut Router) {
@@ -9,8 +9,10 @@ pub fn routes(route: &mut Router) {
     route.get("/test", test_page::show);
     route.get("/uptime", uptime::index);
     route.get("/uptime/live", live::stream);
-    route.post("/sites", sites::store);
-    route.delete("/sites/{site}", sites::destroy);
+    route.middleware(Throttle::per_minute(10).bucket("sites-write")).group(|route| {
+        route.post("/sites", sites::store);
+        route.delete("/sites/{site}", sites::destroy);
+    });
     // No session, so the response sets no cookie and can be cached publicly.
     route
         .get("/sites/{site}/badge.svg", status::badge)
