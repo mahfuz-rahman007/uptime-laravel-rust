@@ -76,7 +76,9 @@ pub fn process_stats() -> Option<ProcessStats> {
 
 fn parse_status(status: &str) -> Option<ProcessStats> {
     let field = |name: &str| -> Option<u64> {
-        let line = status.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))?;
+        let line = status
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))?;
         line.split_whitespace().next()?.parse().ok()
     };
 
@@ -129,7 +131,13 @@ mod tests {
     fn parses_rss_and_threads() {
         let sample = "Name:\tapp\nVmPeak:\t 999 kB\nVmRSS:\t   20480 kB\nThreads:\t12\n";
 
-        assert_eq!(parse_status(sample), Some(ProcessStats { rss_mb: 20.0, threads: 12 }));
+        assert_eq!(
+            parse_status(sample),
+            Some(ProcessStats {
+                rss_mb: 20.0,
+                threads: 12
+            })
+        );
     }
 
     #[test]

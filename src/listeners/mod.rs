@@ -8,10 +8,15 @@ use crate::notifications::{OnCall, SiteDownAlert, SiteRecoveredAlert};
 
 #[listener]
 pub async fn alert_site_down(event: Event<SiteWentDown>, alerts: Section<Alerts>) -> laravel::Result<()> {
-    let on_call = OnCall { email: alerts.email.clone() };
+    let on_call = OnCall {
+        email: alerts.email.clone(),
+    };
 
     notification::to(&on_call)
-        .send(SiteDownAlert { url: event.url.clone(), cause: event.cause.clone() })
+        .send(SiteDownAlert {
+            url: event.url.clone(),
+            cause: event.cause.clone(),
+        })
         .await?;
 
     Ok(())
@@ -19,10 +24,15 @@ pub async fn alert_site_down(event: Event<SiteWentDown>, alerts: Section<Alerts>
 
 #[listener]
 pub async fn alert_site_recovered(event: Event<SiteRecovered>, alerts: Section<Alerts>) -> laravel::Result<()> {
-    let on_call = OnCall { email: alerts.email.clone() };
+    let on_call = OnCall {
+        email: alerts.email.clone(),
+    };
 
     notification::to(&on_call)
-        .send(SiteRecoveredAlert { url: event.url.clone(), downtime_secs: event.downtime_secs })
+        .send(SiteRecoveredAlert {
+            url: event.url.clone(),
+            downtime_secs: event.downtime_secs,
+        })
         .await?;
 
     Ok(())

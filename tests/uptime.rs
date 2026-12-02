@@ -216,8 +216,11 @@ async fn a_missing_keyword_or_wrong_status_makes_a_site_down(app: Application) -
         .assert_inertia()
         .equals(&format!("sites.{}.checks.0.health", sites - 2), "down")
         .equals(&format!("sites.{}.checks.0.health", sites - 1), "down");
-    app.assert_database_has("site_checks", json!({ "url": "https://keyword.example", "keyword_found": false }))
-        .await;
+    app.assert_database_has(
+        "site_checks",
+        json!({ "url": "https://keyword.example", "keyword_found": false }),
+    )
+    .await;
 
     Ok(())
 }
@@ -234,7 +237,9 @@ async fn a_found_keyword_keeps_a_site_up(app: Application) -> laravel::Result<()
 
     app.tick("check-sites").await?;
 
-    http.assert_sent(|request| request.method() == laravel::http::Method::GET && request.url().contains("keyword.example"));
+    http.assert_sent(|request| {
+        request.method() == laravel::http::Method::GET && request.url().contains("keyword.example")
+    });
     app.get("/uptime")
         .await
         .assert_inertia()
@@ -255,8 +260,11 @@ async fn only_the_first_megabyte_of_a_body_is_searched(app: Application) -> lara
 
     app.tick("check-sites").await?;
 
-    app.assert_database_has("site_checks", json!({ "url": "https://big.example", "keyword_found": false }))
-        .await;
+    app.assert_database_has(
+        "site_checks",
+        json!({ "url": "https://big.example", "keyword_found": false }),
+    )
+    .await;
 
     Ok(())
 }

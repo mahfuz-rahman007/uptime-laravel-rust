@@ -81,7 +81,10 @@ async fn check(client: &SiteClient, url: &str, keyword: Option<&str>) -> (Option
 
             (status, Some(found))
         }),
-        None => client.head(url).await.map(|response| (response.status().as_u16(), None)),
+        None => client
+            .head(url)
+            .await
+            .map(|response| (response.status().as_u16(), None)),
     };
     let response_ms = started.elapsed().as_millis() as i64;
 

@@ -27,3 +27,9 @@ impl LiveFeed {
         self.0.subscribe()
     }
 }
+
+impl Default for LiveFeed {
+    fn default() -> Self {
+        Self::new()
+    }
+}

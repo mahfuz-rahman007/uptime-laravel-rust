@@ -1,14 +1,14 @@
 use app::events::{SiteRecovered, SiteWentDown};
 use app::listeners::alert_site_down;
-use app::notifications::{SiteDownAlert, SiteRecoveredAlert};
-use laravel::mail::{self, Message};
-use laravel::{event, notification};
 use app::models::{Incident, Site};
+use app::notifications::{SiteDownAlert, SiteRecoveredAlert};
 use app::workflows::IncidentWorkflow;
 use laravel::http::client;
+use laravel::mail::{self, Message};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::workflow;
+use laravel::{event, notification};
 
 async fn site() -> laravel::Result<Site> {
     create!(Site {
@@ -29,7 +29,10 @@ async fn a_site_that_recovers_during_confirmation_opens_no_incident(app: Applica
     run.advance().await.assert_sleeping();
 
     app.travel(10.seconds());
-    run.advance().await.assert_completed().assert_step_not_ran("open incident");
+    run.advance()
+        .await
+        .assert_completed()
+        .assert_step_not_ran("open incident");
 
     assert_eq!(Incident::query().count().await?, 0);
 
@@ -82,7 +85,10 @@ async fn a_confirmed_outage_opens_an_incident_and_resolves_it_on_recovery(app: A
 async fn a_down_check_starts_a_tracker_only_for_that_site(app: Application) -> laravel::Result<()> {
     let _http = client::fake().with("xcloud.host", 503);
     let workflows = workflow::fake();
-    let down = Site::query().filter(Site::url.eq("https://xcloud.host")).first_or_fail().await?;
+    let down = Site::query()
+        .filter(Site::url.eq("https://xcloud.host"))
+        .first_or_fail()
+        .await?;
 
     app.tick("check-sites").await?;
 
@@ -111,7 +117,9 @@ async fn an_outage_alerts_on_call_when_it_opens_and_when_it_resolves(app: Applic
     notifications.assert_not_sent::<SiteRecoveredAlert>();
     notifications.assert_sent_where::<SiteDownAlert>(|sent| {
         sent.notification().cause.as_deref() == Some("HTTP 503")
-            && sent.mail().is_some_and(|mail| mail.subject() == "[DOWN] https://flaky.example" && mail.has_to("oncall@example.com"))
+            && sent.mail().is_some_and(|mail| {
+                mail.subject() == "[DOWN] https://flaky.example" && mail.has_to("oncall@example.com")
+            })
     });
 
     app.travel(30.seconds());
@@ -181,7 +189,12 @@ async fn the_listener_emails_the_configured_on_call_address(app: Application) ->
 
     app.listener(
         alert_site_down,
-        SiteWentDown { site_id: 1, url: "https://x.test".into(), incident_id: 7, cause: None },
+        SiteWentDown {
+            site_id: 1,
+            url: "https://x.test".into(),
+            incident_id: 7,
+            cause: None,
+        },
     )
     .await?;
 

@@ -51,7 +51,13 @@ impl Health {
 impl SiteCheck {
     /// `expected` is the status the site is configured to return, if any.
     pub fn health(&self, expected: Option<i32>) -> Health {
-        Health::classify(self.status, self.response_ms, expected, self.keyword_found, self.cert_days_left())
+        Health::classify(
+            self.status,
+            self.response_ms,
+            expected,
+            self.keyword_found,
+            self.cert_days_left(),
+        )
     }
 
     /// Whole days from this check until the certificate expires, negative once it has.
@@ -109,14 +115,32 @@ mod tests {
     fn stats_of_no_checks_are_empty() {
         let stats = Stats::from_checks([]);
 
-        assert_eq!(stats, Stats { checks: 0, uptime_pct: None, p50_ms: None, p95_ms: None, p99_ms: None });
+        assert_eq!(
+            stats,
+            Stats {
+                checks: 0,
+                uptime_pct: None,
+                p50_ms: None,
+                p95_ms: None,
+                p99_ms: None
+            }
+        );
     }
 
     #[test]
     fn stats_of_a_single_check_use_its_value_everywhere() {
         let stats = Stats::from_checks([(Health::Up, Some(42))]);
 
-        assert_eq!(stats, Stats { checks: 1, uptime_pct: Some(100.0), p50_ms: Some(42), p95_ms: Some(42), p99_ms: Some(42) });
+        assert_eq!(
+            stats,
+            Stats {
+                checks: 1,
+                uptime_pct: Some(100.0),
+                p50_ms: Some(42),
+                p95_ms: Some(42),
+                p99_ms: Some(42)
+            }
+        );
     }
 
     #[test]
@@ -125,7 +149,10 @@ mod tests {
         let checks = (1..=100).rev().map(|ms| (Health::Up, Some(ms)));
         let stats = Stats::from_checks(checks);
 
-        assert_eq!((stats.p50_ms, stats.p95_ms, stats.p99_ms), (Some(50), Some(95), Some(99)));
+        assert_eq!(
+            (stats.p50_ms, stats.p95_ms, stats.p99_ms),
+            (Some(50), Some(95), Some(99))
+        );
         // Ten samples: rank ceil(0.5 * 10) = 5th, ceil(0.95 * 10) = 10th.
         let ten = Stats::from_checks((1..=10).map(|ms| (Health::Up, Some(ms * 10))));
         assert_eq!((ten.p50_ms, ten.p95_ms), (Some(50), Some(100)));
@@ -163,7 +190,10 @@ mod tests {
         assert_eq!(Health::classify(Some(200), 10, Some(404), None, None), Health::Down);
         assert_eq!(Health::classify(Some(200), 10, None, Some(true), None), Health::Up);
         assert_eq!(Health::classify(Some(200), 10, None, Some(false), None), Health::Down);
-        assert_eq!(Health::classify(Some(200), 2000, Some(200), Some(true), None), Health::Degraded);
+        assert_eq!(
+            Health::classify(Some(200), 2000, Some(200), Some(true), None),
+            Health::Degraded
+        );
     }
 
     #[test]

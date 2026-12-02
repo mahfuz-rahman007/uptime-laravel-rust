@@ -8,10 +8,10 @@ pub mod listeners;
 pub mod models;
 pub mod notifications;
 pub mod routes;
-pub mod workflows;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod services;
 pub mod testing;
+pub mod workflows;
 
 pub use app::{configure, create};

@@ -10,10 +10,12 @@ pub fn routes(route: &mut Router) {
     route.get("/uptime", uptime::index);
     route.get("/performance", performance::show);
     route.get("/uptime/live", live::stream);
-    route.middleware(Throttle::per_minute(10).bucket("sites-write")).group(|route| {
-        route.post("/sites", sites::store);
-        route.delete("/sites/{site}", sites::destroy);
-    });
+    route
+        .middleware(Throttle::per_minute(10).bucket("sites-write"))
+        .group(|route| {
+            route.post("/sites", sites::store);
+            route.delete("/sites/{site}", sites::destroy);
+        });
     // No session, so the response sets no cookie and can be cached publicly.
     route
         .get("/sites/{site}/badge.svg", status::badge)

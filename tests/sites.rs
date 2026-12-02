@@ -77,22 +77,38 @@ async fn deleting_a_missing_site_returns_a_404(app: Application) {
 #[laravel::test]
 async fn expectations_are_saved_and_validated(app: Application) -> laravel::Result<()> {
     app.post("/sites")
-        .form([("url", "https://1.1.1.1"), ("expected_status", "204"), ("keyword", "ok")])
+        .form([
+            ("url", "https://1.1.1.1"),
+            ("expected_status", "204"),
+            ("keyword", "ok"),
+        ])
         .await
         .assert_redirect_to("/uptime")
         .assert_valid(&[]);
-    app.assert_database_has("sites", json!({ "url": "https://1.1.1.1", "expected_status": 204, "keyword": "ok" }))
-        .await;
+    app.assert_database_has(
+        "sites",
+        json!({ "url": "https://1.1.1.1", "expected_status": 204, "keyword": "ok" }),
+    )
+    .await;
 
     let too_long = "k".repeat(101);
     for (status, keyword) in [("99", "ok"), ("600", "ok"), ("abc", "ok"), ("200", too_long.as_str())] {
         app.post("/sites")
             .from("/uptime")
-            .form([("url", "https://8.8.8.8"), ("expected_status", status), ("keyword", keyword)])
+            .form([
+                ("url", "https://8.8.8.8"),
+                ("expected_status", status),
+                ("keyword", keyword),
+            ])
             .await
-            .assert_redirect_back_with_errors(&[if keyword.len() > 100 { "keyword" } else { "expected_status" }]);
+            .assert_redirect_back_with_errors(&[if keyword.len() > 100 {
+                "keyword"
+            } else {
+                "expected_status"
+            }]);
     }
-    app.assert_database_missing("sites", json!({ "url": "https://8.8.8.8" })).await;
+    app.assert_database_missing("sites", json!({ "url": "https://8.8.8.8" }))
+        .await;
 
     Ok(())
 }

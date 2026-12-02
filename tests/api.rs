@@ -14,7 +14,11 @@ async fn the_api_reports_laravels_version(app: Application) {
 async fn the_api_lists_each_sites_health(app: Application) -> laravel::Result<()> {
     let _http = client::fake().with("xcloud.host", 503);
     app.tick("check-sites").await?;
-    let down = Site::query().filter(Site::url.eq("https://xcloud.host")).first().await?.unwrap();
+    let down = Site::query()
+        .filter(Site::url.eq("https://xcloud.host"))
+        .first()
+        .await?
+        .unwrap();
 
     let body = app.get("/api/sites").await.assert_ok().json();
 

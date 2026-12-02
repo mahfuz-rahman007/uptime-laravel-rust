@@ -35,7 +35,11 @@ impl IncidentWorkflow {
         for attempt in 1.. {
             run.sleep(30.seconds()).await?;
 
-            if run.step(format!("recheck {attempt}"), self.recheck(&client)).await?.is_none() {
+            if run
+                .step(format!("recheck {attempt}"), self.recheck(&client))
+                .await?
+                .is_none()
+            {
                 break;
             }
         }
@@ -53,10 +57,12 @@ impl IncidentWorkflow {
         };
         let check = record_check(client, &site).await?;
 
-        Ok((check.health(site.expected_status) == Health::Down).then(|| match check.status {
-            Some(status) => format!("HTTP {status}"),
-            None => "No response".to_string(),
-        }))
+        Ok(
+            (check.health(site.expected_status) == Health::Down).then(|| match check.status {
+                Some(status) => format!("HTTP {status}"),
+                None => "No response".to_string(),
+            }),
+        )
     }
 
     async fn open(&self, cause: Option<String>) -> laravel::Result<i64> {
@@ -107,11 +113,17 @@ impl IncidentWorkflow {
 
     /// The site may be deleted mid-incident, so fall back to its id.
     async fn url(&self) -> laravel::Result<String> {
-        Ok(Site::find(self.site_id).await?.map_or_else(|| format!("site #{}", self.site_id), |site| site.url))
+        Ok(Site::find(self.site_id)
+            .await?
+            .map_or_else(|| format!("site #{}", self.site_id), |site| site.url))
     }
 
     async fn resolve(&self, id: i64) -> laravel::Result<()> {
-        Incident::find_or_fail(id).await?.update().resolved_at(laravel::now()).await?;
+        Incident::find_or_fail(id)
+            .await?
+            .update()
+            .resolved_at(laravel::now())
+            .await?;
 
         Ok(())
     }

@@ -20,9 +20,11 @@ pub struct SiteDownAlert {
 #[laravel::notification]
 impl SiteDownAlert {
     fn mail(&self, _on_call: &OnCall) -> Message {
-        Message::new()
-            .subject(format!("[DOWN] {}", self.url))
-            .text(format!("{} is down ({}).", self.url, self.cause.as_deref().unwrap_or("unknown cause")))
+        Message::new().subject(format!("[DOWN] {}", self.url)).text(format!(
+            "{} is down ({}).",
+            self.url,
+            self.cause.as_deref().unwrap_or("unknown cause")
+        ))
     }
 }
 
@@ -36,6 +38,9 @@ impl SiteRecoveredAlert {
     fn mail(&self, _on_call: &OnCall) -> Message {
         Message::new()
             .subject(format!("[RECOVERED] {}", self.url))
-            .text(format!("{} is back up after {} seconds of downtime.", self.url, self.downtime_secs))
+            .text(format!(
+                "{} is back up after {} seconds of downtime.",
+                self.url, self.downtime_secs
+            ))
     }
 }

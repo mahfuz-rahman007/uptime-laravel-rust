@@ -4,7 +4,13 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 
 async fn site_id(url: &str) -> i64 {
-    Site::query().filter(Site::url.eq(url)).first().await.unwrap().unwrap().id
+    Site::query()
+        .filter(Site::url.eq(url))
+        .first()
+        .await
+        .unwrap()
+        .unwrap()
+        .id
 }
 
 #[laravel::test]
@@ -13,7 +19,7 @@ async fn an_up_site_gets_a_green_percentage_badge(app: Application) -> laravel::
     app.tick("check-sites").await?;
     let id = site_id("https://laravel.com").await;
 
-    let response = app.get(&format!("/sites/{id}/badge.svg")).await;
+    let response = app.get(format!("/sites/{id}/badge.svg")).await;
     response
         .assert_ok()
         .assert_header("content-type", "image/svg+xml")
@@ -33,7 +39,7 @@ async fn a_down_site_gets_a_red_down_badge(app: Application) -> laravel::Result<
     app.tick("check-sites").await?;
     let id = site_id("https://xcloud.host").await;
 
-    let body = app.get(&format!("/sites/{id}/badge.svg")).await.assert_ok().text();
+    let body = app.get(format!("/sites/{id}/badge.svg")).await.assert_ok().text();
 
     assert!(body.contains(">down<") && body.contains("#e05d44"));
 
@@ -55,9 +61,16 @@ async fn a_matching_etag_gets_not_modified(app: Application) -> laravel::Result<
 
 #[laravel::test]
 async fn a_site_without_checks_is_unknown_and_a_missing_site_is_404(app: Application) -> laravel::Result<()> {
-    let site = create!(Site { url: "https://example.org" }).await?;
+    let site = create!(Site {
+        url: "https://example.org"
+    })
+    .await?;
 
-    let body = app.get(&format!("/sites/{}/badge.svg", site.id)).await.assert_ok().text();
+    let body = app
+        .get(format!("/sites/{}/badge.svg", site.id))
+        .await
+        .assert_ok()
+        .text();
     assert!(body.contains(">unknown<"));
 
     app.get("/sites/999999/badge.svg").await.assert_not_found();

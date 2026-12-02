@@ -64,7 +64,8 @@ fn parse_time(tag: u8, time: &[u8]) -> Option<i64> {
     let (minute, time) = digits(time, 2)?;
     let (second, time) = digits(time, 2)?;
 
-    if time != b"Z" || !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+    if time != b"Z" || !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60
+    {
         return None;
     }
 

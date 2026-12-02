@@ -50,11 +50,12 @@ pub async fn last_day(url: Option<&str>) -> laravel::Result<Vec<SiteCheck>> {
 /// The site's checks within `window` (oldest first) and their stats.
 pub fn site_checks<'a>(site: &Site, window: &'a [SiteCheck]) -> (Vec<&'a SiteCheck>, Stats) {
     let checks: Vec<_> = window.iter().filter(|check| check.url == site.url).collect();
-    let stats = Stats::from_checks(
-        checks
-            .iter()
-            .map(|check| (check.health(site.expected_status), check.status.map(|_| check.response_ms))),
-    );
+    let stats = Stats::from_checks(checks.iter().map(|check| {
+        (
+            check.health(site.expected_status),
+            check.status.map(|_| check.response_ms),
+        )
+    }));
 
     (checks, stats)
 }
@@ -109,10 +110,15 @@ pub async fn index() -> laravel::Result<Page> {
                 cause: incident.cause.as_deref(),
                 started_at: incident.started_at,
                 resolved_at: incident.resolved_at,
-                duration_secs: incident.resolved_at.map(|end| end.as_second() - incident.started_at.as_second()),
+                duration_secs: incident
+                    .resolved_at
+                    .map(|end| end.as_second() - incident.started_at.as_second()),
             })
         })
         .collect();
 
-    Ok(inertia::render("Uptime", props! { sites => &tiles, incidents => &incidents }))
+    Ok(inertia::render(
+        "Uptime",
+        props! { sites => &tiles, incidents => &incidents },
+    ))
 }
