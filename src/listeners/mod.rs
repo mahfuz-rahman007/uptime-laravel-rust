@@ -13,7 +13,7 @@ pub async fn alert_site_down(event: Event<SiteWentDown>, alerts: Section<Alerts>
     };
 
     notification::to(&on_call)
-        .send(SiteDownAlert {
+        .queue(SiteDownAlert {
             url: event.url.clone(),
             cause: event.cause.clone(),
         })
@@ -29,7 +29,7 @@ pub async fn alert_site_recovered(event: Event<SiteRecovered>, alerts: Section<A
     };
 
     notification::to(&on_call)
-        .send(SiteRecoveredAlert {
+        .queue(SiteRecoveredAlert {
             url: event.url.clone(),
             downtime_secs: event.downtime_secs,
         })

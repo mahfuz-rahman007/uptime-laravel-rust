@@ -1,13 +1,13 @@
 use app::events::{SiteRecovered, SiteWentDown};
 use app::listeners::alert_site_down;
-use app::models::{Incident, Site};
+use app::models::{Incident, Site, SiteCheck};
 use app::notifications::{SiteDownAlert, SiteRecoveredAlert};
 use app::workflows::IncidentWorkflow;
 use laravel::http::client;
 use laravel::mail::{self, Message};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel::workflow;
+use laravel::workflow::{self, Workflow};
 use laravel::{event, notification};
 
 async fn site() -> laravel::Result<Site> {
@@ -198,7 +198,72 @@ async fn the_listener_emails_the_configured_on_call_address(app: Application) ->
     )
     .await?;
 
-    mail.assert_sent_times::<Message>(1);
+    mail.assert_queued_times::<Message>(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rechecks_do_not_store_extra_checks(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with(
+        "flaky.example",
+        client::sequence().push(503).push(503).push(500).push(200),
+    );
+    let site = site().await?;
+    let run = app.workflow(IncidentWorkflow { site_id: site.id }).await;
+
+    for _ in 0..2 {
+        app.travel(10.seconds());
+        run.advance().await;
+    }
+    app.travel(30.seconds());
+    run.advance().await;
+    app.travel(30.seconds());
+    run.advance().await.assert_completed();
+
+    assert_eq!(SiteCheck::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failed_run_closes_the_open_incident(_app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("flaky.example", client::sequence().push(503).push(503));
+    let site = site().await?;
+    let open = create!(Incident {
+        site_id: site.id,
+        started_at: laravel::now(),
+    })
+    .await?;
+
+    IncidentWorkflow { site_id: site.id }
+        .failed(&laravel::Error::msg("smtp down"))
+        .await?;
+
+    assert!(Incident::find_or_fail(open.id).await?.resolved_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_long_outage_slows_the_recheck_cadence(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("flaky.example", 503);
+    let site = site().await?;
+    let run = app.workflow(IncidentWorkflow { site_id: site.id }).await;
+
+    for _ in 0..2 {
+        app.travel(10.seconds());
+        run.advance().await;
+    }
+    for _ in 0..20 {
+        app.travel(30.seconds());
+        run.advance().await;
+    }
+
+    app.travel(30.seconds());
+    run.advance().await.assert_step_not_ran("recheck 21");
+    app.travel(5.minutes());
+    run.advance().await.assert_step_ran("recheck 21");
 
     Ok(())
 }

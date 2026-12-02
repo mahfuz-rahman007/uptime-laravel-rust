@@ -3,12 +3,14 @@ use laravel::prelude::*;
 use laravel::queue::Queueable;
 use laravel::workflow::{Run, workflow};
 
-use crate::actions::record_check;
+use crate::actions::check;
 use crate::events::{SiteRecovered, SiteWentDown};
 use crate::models::{Health, Incident, Site};
 use crate::services::SiteClient;
 
 const CONFIRM_RECHECKS: u32 = 2;
+// Past this many rechecks the outage is long, so poll slowly to keep the replayed step history small.
+const FAST_RECHECKS: u32 = 20;
 
 #[derive(Queueable)]
 pub struct IncidentWorkflow {
@@ -33,7 +35,12 @@ impl IncidentWorkflow {
         run.step("alert down", self.alert_down(incident)).await?;
 
         for attempt in 1.. {
-            run.sleep(30.seconds()).await?;
+            run.sleep(if attempt > FAST_RECHECKS {
+                5.minutes()
+            } else {
+                30.seconds()
+            })
+            .await?;
 
             if run
                 .step(format!("recheck {attempt}"), self.recheck(&client))
@@ -47,6 +54,11 @@ impl IncidentWorkflow {
         run.step("resolve incident", self.resolve(incident)).await?;
         run.step("alert recovered", self.alert_recovered(incident)).await
     }
+
+    /// A step that exhausted its retries must not leave the incident open for good.
+    async fn failed(self, _error: &laravel::Error) -> laravel::Result<()> {
+        self.close_open_incidents().await
+    }
 }
 
 impl IncidentWorkflow {
@@ -55,13 +67,15 @@ impl IncidentWorkflow {
         let Some(site) = Site::find(self.site_id).await? else {
             return Ok(None);
         };
-        let check = record_check(client, &site).await?;
-
+        // Probed without storing, so outages don't weigh extra rows into the uptime stats.
+        let (status, response_ms, keyword_found) = check(client, &site.url, site.keyword.as_deref()).await;
         Ok(
-            (check.health(site.expected_status) == Health::Down).then(|| match check.status {
-                Some(status) => format!("HTTP {status}"),
-                None => "No response".to_string(),
-            }),
+            (Health::classify(status, response_ms, site.expected_status, keyword_found, None) == Health::Down).then(
+                || match status {
+                    Some(status) => format!("HTTP {status}"),
+                    None => "No response".to_string(),
+                },
+            ),
         )
     }
 
@@ -116,6 +130,16 @@ impl IncidentWorkflow {
         Ok(Site::find(self.site_id)
             .await?
             .map_or_else(|| format!("site #{}", self.site_id), |site| site.url))
+    }
+
+    async fn close_open_incidents(&self) -> laravel::Result<()> {
+        Incident::query()
+            .filter(Incident::site_id.eq(self.site_id) & Incident::resolved_at.is_null())
+            .update()
+            .resolved_at(laravel::now())
+            .await?;
+
+        Ok(())
     }
 
     async fn resolve(&self, id: i64) -> laravel::Result<()> {

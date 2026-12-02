@@ -25,7 +25,7 @@ pub enum Health {
 }
 
 impl Health {
-    fn classify(
+    pub fn classify(
         status: Option<i32>,
         response_ms: i64,
         expected: Option<i32>,
