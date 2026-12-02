@@ -43,20 +43,22 @@ impl SiteClient {
 
     pub async fn head(&self, url: &str) -> laravel::Result<Response> {
         // The resolver never sees IP address hosts, so check the URL as well...
-        if !Url::parse(url).is_ok_and(|url| is_allowed(&url)) {
-            return Err(io::Error::other("the URL isn't allowed").into());
-        }
+        Self::guard(url)?;
 
         Ok(self.http.head(url).await?)
     }
-}
 
-impl SiteClient {
-    /// Returns the status and at most `limit` bytes of the body, never buffering more.
-    pub async fn get_limited(&self, url: &str, limit: usize) -> laravel::Result<(u16, Vec<u8>)> {
+    fn guard(url: &str) -> laravel::Result<()> {
         if !Url::parse(url).is_ok_and(|url| is_allowed(&url)) {
             return Err(io::Error::other("the URL isn't allowed").into());
         }
+
+        Ok(())
+    }
+
+    /// Returns the status and at most `limit` bytes of the body, never buffering more.
+    pub async fn get_limited(&self, url: &str, limit: usize) -> laravel::Result<(u16, Vec<u8>)> {
+        Self::guard(url)?;
 
         let response = self.http.get(url).stream().await?;
         let status = response.status().as_u16();

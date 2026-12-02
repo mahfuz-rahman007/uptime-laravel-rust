@@ -64,12 +64,27 @@ fn parse_time(tag: u8, time: &[u8]) -> Option<i64> {
     let (minute, time) = digits(time, 2)?;
     let (second, time) = digits(time, 2)?;
 
-    if time != b"Z" || !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60
+    if time != b"Z"
+        || !(1..=12).contains(&month)
+        || day < 1
+        || day > days_in_month(year, month)
+        || hour > 23
+        || minute > 59
+        || second > 59
     {
         return None;
     }
 
     Some(days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second)
+}
+
+fn days_in_month(year: i64, month: i64) -> i64 {
+    match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
 }
 
 fn digits(bytes: &[u8], count: usize) -> Option<(i64, &[u8])> {
@@ -103,6 +118,14 @@ mod tests {
         // 2027-12-02T12:45:07Z (UTCTime) and 2051-07-24T12:45:07Z (GeneralizedTime), per `openssl x509 -enddate`.
         assert_eq!(not_after(UTC), Some(1_827_751_507));
         assert_eq!(not_after(GENERAL), Some(2_573_815_507));
+    }
+
+    #[test]
+    fn rejects_impossible_calendar_times() {
+        assert_eq!(parse_time(GENERALIZED_TIME, b"20300231120000Z"), None);
+        assert_eq!(parse_time(GENERALIZED_TIME, b"20300101120060Z"), None);
+        assert!(parse_time(GENERALIZED_TIME, b"20280229120000Z").is_some());
+        assert_eq!(parse_time(GENERALIZED_TIME, b"21000229120000Z"), None);
     }
 
     #[test]
