@@ -92,6 +92,31 @@ async fn the_wall_shows_each_sites_last_twenty_checks_oldest_first(app: Applicat
     Ok(())
 }
 
+#[laravel::test]
+async fn uptime_page_includes_each_checks_health(app: Application) -> laravel::Result<()> {
+    let site = create!(Site {
+        url: "https://health.example"
+    })
+    .await?;
+    for (status, response_ms) in [(200, 50), (200, 1500), (500, 50)] {
+        create!(SiteCheck {
+            url: &site.url,
+            status,
+            response_ms
+        })
+        .await?;
+    }
+
+    let sites = Site::query().count().await? as usize;
+    let page = app.get("/uptime").await.assert_inertia();
+    let last = sites - 1;
+    page.equals(&format!("sites.{last}.checks.0.health"), "up")
+        .equals(&format!("sites.{last}.checks.1.health"), "degraded")
+        .equals(&format!("sites.{last}.checks.2.health"), "down");
+
+    Ok(())
+}
+
 async fn latest_status(url: &str) -> laravel::Result<Option<i32>> {
     let check = SiteCheck::query()
         .filter(SiteCheck::url.eq(url))

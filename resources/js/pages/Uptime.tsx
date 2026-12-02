@@ -1,7 +1,10 @@
 import { Form, usePoll } from '@inertiajs/react';
 
+type Health = 'up' | 'degraded' | 'down';
+
 interface Check {
     id: number;
+    health: Health;
     status: number | null;
     response_ms: number;
     created_at: string;
@@ -21,7 +24,7 @@ export default function Uptime({ sites }: Props) {
     usePoll(5000, { only: ['sites'] });
 
     const latest = sites.flatMap((site) => site.checks.slice(-1));
-    const up = latest.filter(isUp);
+    const up = latest.filter((check) => check.health !== 'down');
 
     return (
         <div className="min-h-screen bg-white px-6 py-10 text-[#1b1b18]">
@@ -112,7 +115,7 @@ function SiteRow({ site }: { site: Site }) {
                     <div
                         key={check.id}
                         title={`${describe(check)}, ${check.response_ms} ms`}
-                        className={`min-h-1 max-w-2 flex-1 rounded-sm ${isUp(check) ? 'bg-emerald-500' : 'bg-red-500'}`}
+                        className={`min-h-1 max-w-2 flex-1 rounded-sm ${BAR[check.health]}`}
                         style={{ height: `${(check.response_ms / slowest) * 100}%` }}
                     />
                 ))}
@@ -149,16 +152,22 @@ function Status({ check }: { check?: Check }) {
         return <span className="justify-self-end text-sm sm:justify-self-start text-[#706f6c]">Waiting</span>;
     }
 
-    return isUp(check) ? (
-        <span className="justify-self-end text-sm sm:justify-self-start text-emerald-700">● Up</span>
-    ) : (
-        <span className="justify-self-end text-sm sm:justify-self-start text-red-700">▲ Down</span>
-    );
+    const { label, text } = BADGE[check.health];
+
+    return <span className={`justify-self-end text-sm sm:justify-self-start ${text}`}>{label}</span>;
 }
 
-function isUp(check: Check) {
-    return check.status !== null && check.status < 400;
-}
+const BAR: Record<Health, string> = {
+    up: 'bg-emerald-500',
+    degraded: 'bg-amber-500',
+    down: 'bg-red-500',
+};
+
+const BADGE: Record<Health, { label: string; text: string }> = {
+    up: { label: '● Up', text: 'text-emerald-700' },
+    degraded: { label: '◐ Slow', text: 'text-amber-700' },
+    down: { label: '▲ Down', text: 'text-red-700' },
+};
 
 function describe(check: Check) {
     return check.status === null ? 'No response' : `HTTP ${check.status}`;
