@@ -4,6 +4,7 @@ use laravel::queue::Queueable;
 use laravel::workflow::{Run, workflow};
 
 use crate::actions::record_check;
+use crate::events::{SiteRecovered, SiteWentDown};
 use crate::models::{Health, Incident, Site};
 use crate::services::SiteClient;
 
@@ -29,6 +30,7 @@ impl IncidentWorkflow {
         }
 
         let incident = run.step("open incident", self.open(cause)).await?;
+        run.step("alert down", self.alert_down(incident)).await?;
 
         for attempt in 1.. {
             run.sleep(30.seconds()).await?;
@@ -38,7 +40,8 @@ impl IncidentWorkflow {
             }
         }
 
-        run.step("resolve incident", self.resolve(incident)).await
+        run.step("resolve incident", self.resolve(incident)).await?;
+        run.step("alert recovered", self.alert_recovered(incident)).await
     }
 }
 
@@ -73,6 +76,38 @@ impl IncidentWorkflow {
         })
         .await?
         .id)
+    }
+
+    async fn alert_down(&self, id: i64) -> laravel::Result<()> {
+        let incident = Incident::find_or_fail(id).await?;
+
+        SiteWentDown {
+            site_id: self.site_id,
+            url: self.url().await?,
+            incident_id: id,
+            cause: incident.cause,
+        }
+        .dispatch()
+        .await
+    }
+
+    async fn alert_recovered(&self, id: i64) -> laravel::Result<()> {
+        let incident = Incident::find_or_fail(id).await?;
+        let resolved_at = incident.resolved_at.unwrap_or_else(|| laravel::now().timestamp());
+
+        SiteRecovered {
+            site_id: self.site_id,
+            url: self.url().await?,
+            incident_id: id,
+            downtime_secs: resolved_at.as_second() - incident.started_at.as_second(),
+        }
+        .dispatch()
+        .await
+    }
+
+    /// The site may be deleted mid-incident, so fall back to its id.
+    async fn url(&self) -> laravel::Result<String> {
+        Ok(Site::find(self.site_id).await?.map_or_else(|| format!("site #{}", self.site_id), |site| site.url))
     }
 
     async fn resolve(&self, id: i64) -> laravel::Result<()> {

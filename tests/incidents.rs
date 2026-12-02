@@ -1,3 +1,8 @@
+use app::events::{SiteRecovered, SiteWentDown};
+use app::listeners::alert_site_down;
+use app::notifications::{SiteDownAlert, SiteRecoveredAlert};
+use laravel::mail::{self, Message};
+use laravel::{event, notification};
 use app::models::{Incident, Site};
 use app::workflows::IncidentWorkflow;
 use laravel::http::client;
@@ -83,6 +88,104 @@ async fn a_down_check_starts_a_tracker_only_for_that_site(app: Application) -> l
 
     workflows.assert_started_times::<IncidentWorkflow>(1);
     workflows.assert_started_where::<IncidentWorkflow>(|run| run.site_id == down.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_outage_alerts_on_call_when_it_opens_and_when_it_resolves(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with(
+        "flaky.example",
+        client::sequence().push(503).push(503).push(500).push(200),
+    );
+    let notifications = notification::fake();
+    let site = site().await?;
+
+    let run = app.workflow(IncidentWorkflow { site_id: site.id }).await;
+    app.travel(10.seconds());
+    run.advance().await;
+    app.travel(10.seconds());
+    run.advance().await;
+
+    notifications.assert_sent_times::<SiteDownAlert>(1);
+    notifications.assert_not_sent::<SiteRecoveredAlert>();
+    notifications.assert_sent_where::<SiteDownAlert>(|sent| {
+        sent.notification().cause.as_deref() == Some("HTTP 503")
+            && sent.mail().is_some_and(|mail| mail.subject() == "[DOWN] https://flaky.example" && mail.has_to("oncall@example.com"))
+    });
+
+    app.travel(30.seconds());
+    run.advance().await;
+    app.travel(30.seconds());
+    run.advance().await.assert_completed();
+
+    notifications.assert_sent_times::<SiteDownAlert>(1);
+    notifications.assert_sent_where::<SiteRecoveredAlert>(|sent| {
+        sent.notification().downtime_secs == 60 && sent.notification().url == "https://flaky.example"
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_flap_sends_nothing(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("flaky.example", client::sequence().push(503).push(200));
+    let notifications = notification::fake();
+    let site = site().await?;
+
+    let run = app.workflow(IncidentWorkflow { site_id: site.id }).await;
+    app.travel(10.seconds());
+    run.advance().await;
+    app.travel(10.seconds());
+    run.advance().await.assert_completed();
+
+    notifications.assert_nothing_sent();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn opening_and_resolving_dispatch_typed_events(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with(
+        "flaky.example",
+        client::sequence().push(503).push(503).push(500).push(200),
+    );
+    let events = event::fake().only::<SiteWentDown>().only::<SiteRecovered>();
+    let site = site().await?;
+
+    let run = app.workflow(IncidentWorkflow { site_id: site.id }).await;
+    app.travel(10.seconds());
+    run.advance().await;
+    app.travel(10.seconds());
+    run.advance().await;
+    let incident = Incident::query().first_or_fail().await?;
+
+    events.assert_dispatched_where::<SiteWentDown>(|e| {
+        e.site_id == site.id && e.incident_id == incident.id && e.cause.as_deref() == Some("HTTP 503")
+    });
+    events.assert_not_dispatched::<SiteRecovered>();
+
+    app.travel(30.seconds());
+    run.advance().await;
+    app.travel(30.seconds());
+    run.advance().await.assert_completed();
+
+    events.assert_dispatched_where::<SiteRecovered>(|e| e.incident_id == incident.id && e.downtime_secs == 60);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_listener_emails_the_configured_on_call_address(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+
+    app.listener(
+        alert_site_down,
+        SiteWentDown { site_id: 1, url: "https://x.test".into(), incident_id: 7, cause: None },
+    )
+    .await?;
+
+    mail.assert_sent_times::<Message>(1);
 
     Ok(())
 }
