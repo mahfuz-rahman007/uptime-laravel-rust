@@ -36,10 +36,13 @@ pub async fn check_sites(client: Inject<SiteClient>, feed: Inject<LiveFeed>) -> 
         if check.health(site.expected_status) == Health::Down {
             down += 1;
             // The run's unique key keeps one tracker per site while an outage is open.
-            IncidentWorkflow { site_id: site.id }
+            if let Err(error) = (IncidentWorkflow { site_id: site.id })
                 .start()
                 .unique(format!("incidents.{}", site.id))
-                .await?;
+                .await
+            {
+                tracing::warn!(site_id = site.id, %error, "Incident start failed");
+            }
         }
     }
 
@@ -59,21 +62,8 @@ pub async fn check_sites(client: Inject<SiteClient>, feed: Inject<LiveFeed>) -> 
     Ok(())
 }
 
-/// Checks one site now and stores the result.
-pub async fn record_check(client: &SiteClient, site: &Site) -> laravel::Result<SiteCheck> {
-    let (status, response_ms, keyword_found) = check(client, &site.url, site.keyword.as_deref()).await;
-
-    create!(SiteCheck {
-        url: site.url.clone(),
-        status,
-        response_ms,
-        keyword_found
-    })
-    .await
-}
-
 /// Returns no status when the site can't be reached. A keyword switches the check from HEAD to a capped GET.
-async fn check(client: &SiteClient, url: &str, keyword: Option<&str>) -> (Option<i32>, i64, Option<bool>) {
+pub async fn check(client: &SiteClient, url: &str, keyword: Option<&str>) -> (Option<i32>, i64, Option<bool>) {
     let started = Instant::now();
     let result = match keyword {
         Some(keyword) => client.get_limited(url, BODY_LIMIT).await.map(|(status, body)| {
