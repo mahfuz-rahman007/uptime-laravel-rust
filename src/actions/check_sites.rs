@@ -4,8 +4,9 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::task;
 
-use crate::models::{Site, SiteCheck};
+use crate::models::{Health, Site, SiteCheck};
 use crate::services::SiteClient;
+use crate::workflows::IncidentWorkflow;
 
 const CONCURRENCY: usize = 10;
 const BODY_LIMIT: usize = 1024 * 1024;
@@ -16,18 +17,26 @@ pub async fn check_sites(client: Inject<SiteClient>) -> laravel::Result<()> {
     let results = task::map(sites, CONCURRENCY, async |site| {
         let (status, response_ms, keyword_found) = check(&client, &site.url, site.keyword.as_deref()).await;
 
-        Ok::<_, laravel::Error>((site.url, status, response_ms, keyword_found))
+        Ok::<_, laravel::Error>((site, status, response_ms, keyword_found))
     })
     .await?;
 
-    for (url, status, response_ms, keyword_found) in results {
-        create!(SiteCheck {
-            url,
+    for (site, status, response_ms, keyword_found) in results {
+        let check = create!(SiteCheck {
+            url: site.url.clone(),
             status,
             response_ms,
             keyword_found
         })
         .await?;
+
+        if check.health(site.expected_status) == Health::Down {
+            // The run's unique key keeps one tracker per site while an outage is open.
+            IncidentWorkflow { site_id: site.id }
+                .start()
+                .unique(format!("incidents.{}", site.id))
+                .await?;
+        }
     }
 
     let cutoff = laravel::now().minus(24.hours()).timestamp();
@@ -38,6 +47,19 @@ pub async fn check_sites(client: Inject<SiteClient>) -> laravel::Result<()> {
         .await?;
 
     Ok(())
+}
+
+/// Checks one site now and stores the result.
+pub async fn record_check(client: &SiteClient, site: &Site) -> laravel::Result<SiteCheck> {
+    let (status, response_ms, keyword_found) = check(client, &site.url, site.keyword.as_deref()).await;
+
+    create!(SiteCheck {
+        url: site.url.clone(),
+        status,
+        response_ms,
+        keyword_found
+    })
+    .await
 }
 
 /// Returns no status when the site can't be reached. A keyword switches the check from HEAD to a capped GET.

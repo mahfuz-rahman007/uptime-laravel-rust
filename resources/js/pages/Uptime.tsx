@@ -26,12 +26,22 @@ interface Site {
     checks: Check[];
 }
 
-interface Props {
-    sites: Site[];
+interface Incident {
+    id: number;
+    url: string;
+    cause: string | null;
+    started_at: string;
+    resolved_at: string | null;
+    duration_secs: number | null;
 }
 
-export default function Uptime({ sites }: Props) {
-    usePoll(5000, { only: ['sites'] });
+interface Props {
+    sites: Site[];
+    incidents: Incident[];
+}
+
+export default function Uptime({ sites, incidents }: Props) {
+    usePoll(5000, { only: ['sites', 'incidents'] });
 
     const latest = sites.flatMap((site) => site.checks.slice(-1));
     const up = latest.filter((check) => check.health !== 'down');
@@ -50,6 +60,8 @@ export default function Uptime({ sites }: Props) {
 
                 <AddSite />
 
+                {incidents.length > 0 && <Incidents incidents={incidents} />}
+
                 {sites.length === 0 && <p className="text-sm text-[#706f6c]">No sites yet. Add one above.</p>}
 
                 {sites.length > 0 && (
@@ -62,6 +74,39 @@ export default function Uptime({ sites }: Props) {
             </main>
         </div>
     );
+}
+
+function Incidents({ incidents }: { incidents: Incident[] }) {
+    return (
+        <section className="flex flex-col gap-2">
+            <h2 className="text-sm font-medium">Incidents</h2>
+            <ul className="divide-y divide-[#1b1b18]/10 rounded-lg border border-[#1b1b18]/10">
+                {incidents.map((incident) => (
+                    <li
+                        key={incident.id}
+                        className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-3 text-sm"
+                    >
+                        <span className="font-medium wrap-break-word">{new URL(incident.url).host}</span>
+                        <span className="text-xs text-[#706f6c]">
+                            {incident.cause ?? 'Unknown cause'} · started{' '}
+                            {incident.started_at.slice(0, 16).replace('T', ' ')} UTC
+                        </span>
+                        {incident.duration_secs === null ? (
+                            <span className="text-red-700">▲ Ongoing</span>
+                        ) : (
+                            <span className="text-emerald-700">
+                                ✓ Resolved after {duration(incident.duration_secs)}
+                            </span>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
+function duration(seconds: number) {
+    return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
 function AddSite() {

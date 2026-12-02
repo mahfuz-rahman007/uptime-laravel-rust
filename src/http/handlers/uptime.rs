@@ -1,10 +1,12 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Health, Site, SiteCheck, Stats};
+use crate::models::{Health, Incident, Site, SiteCheck, Stats};
 
 const HISTORY: usize = 20;
+const RESOLVED_SHOWN: usize = 5;
 
 #[derive(Serialize)]
 struct CheckView<'a> {
@@ -22,6 +24,16 @@ struct Tile<'a> {
     keyword: Option<&'a str>,
     stats: Stats,
     checks: Vec<CheckView<'a>>,
+}
+
+#[derive(Serialize)]
+struct IncidentView<'a> {
+    id: i64,
+    url: &'a str,
+    cause: Option<&'a str>,
+    started_at: Timestamp,
+    resolved_at: Option<Timestamp>,
+    duration_secs: Option<i64>,
 }
 
 pub async fn index() -> laravel::Result<Page> {
@@ -62,5 +74,33 @@ pub async fn index() -> laravel::Result<Page> {
         })
         .collect();
 
-    Ok(inertia::render("Uptime", props! { sites => &tiles }))
+    let open = Incident::query()
+        .filter(Incident::resolved_at.is_null())
+        .oldest(Incident::started_at)
+        .get()
+        .await?;
+    let resolved = Incident::query()
+        .filter(Incident::resolved_at.is_not_null())
+        .latest(Incident::resolved_at)
+        .limit(RESOLVED_SHOWN as u64)
+        .get()
+        .await?;
+    let incidents: Vec<_> = open
+        .iter()
+        .chain(&resolved)
+        .filter_map(|incident| {
+            let site = sites.iter().find(|site| site.id == incident.site_id)?;
+
+            Some(IncidentView {
+                id: incident.id,
+                url: &site.url,
+                cause: incident.cause.as_deref(),
+                started_at: incident.started_at,
+                resolved_at: incident.resolved_at,
+                duration_secs: incident.resolved_at.map(|end| end.as_second() - incident.started_at.as_second()),
+            })
+        })
+        .collect();
+
+    Ok(inertia::render("Uptime", props! { sites => &tiles, incidents => &incidents }))
 }
