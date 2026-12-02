@@ -7,8 +7,13 @@ use laravel::session::StartSession;
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
     route.get("/test", test_page::show);
-    route.get("/uptime", uptime::index);
-    route.get("/performance", performance::show);
+    // These read a day of checks per request, so cap how often one client can ask.
+    route
+        .middleware(Throttle::per_minute(60).bucket("dashboards"))
+        .group(|route| {
+            route.get("/uptime", uptime::index);
+            route.get("/performance", performance::show);
+        });
     route.get("/uptime/live", live::stream);
     route
         .middleware(Throttle::per_minute(10).bucket("sites-write"))
@@ -21,6 +26,7 @@ pub fn routes(route: &mut Router) {
         .get("/sites/{site}/badge.svg", status::badge)
         .without_middleware::<StartSession>()
         .without_middleware::<PreventRequestForgery>()
+        .middleware(Throttle::per_minute(120).bucket("badges"))
         .middleware(CacheHeaders::new().public().max_age(30.seconds()).etag());
 
     route.fallback(async || laravel::abort(404));

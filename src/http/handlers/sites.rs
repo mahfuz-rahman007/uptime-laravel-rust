@@ -18,7 +18,14 @@ pub struct StoreSite {
     keyword: Option<String>,
 }
 
+const MAX_SITES: u64 = 100;
+
 pub async fn store(Valid(form): Valid<StoreSite>) -> laravel::Result<Redirect> {
+    // Every site is fetched every 30s, so an open endpoint needs a ceiling.
+    if Site::query().count().await? >= MAX_SITES {
+        return Err(laravel::abort(422));
+    }
+
     create!(Site { ..form }).await?;
 
     Ok(redirect!(uptime::index))

@@ -133,3 +133,38 @@ async fn site_writes_are_throttled_per_ip(app: Application) {
 
     app.delete("/sites/999999").await.assert_not_found();
 }
+
+#[laravel::test]
+async fn no_sites_can_be_added_past_the_limit(app: Application) -> laravel::Result<()> {
+    for i in Site::query().count().await?..100 {
+        create!(Site {
+            url: format!("https://filler{i}.example")
+        })
+        .await?;
+    }
+
+    app.post("/sites")
+        .form([("url", "https://1.1.1.1")])
+        .await
+        .assert_status(422);
+    app.assert_database_missing("sites", json!({ "url": "https://1.1.1.1" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn public_read_endpoints_are_throttled(app: Application) {
+    for _ in 0..60 {
+        app.get("/uptime").await.assert_ok();
+    }
+    app.get("/uptime").await.assert_status(429);
+
+    for _ in 0..100 {
+        app.get("/sites/999999/badge.svg").await.assert_not_found();
+    }
+    for _ in 0..100 {
+        app.get("/sites/999999/badge.svg").await;
+    }
+    app.get("/sites/999999/badge.svg").await.assert_status(429);
+}
