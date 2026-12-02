@@ -7,6 +7,7 @@ use laravel::http::client::reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use laravel::http::client::reqwest::redirect::Policy;
 use laravel::http::client::{Client, Response};
 use laravel::prelude::*;
+use laravel::stream::TryStreamExt;
 use laravel::task;
 
 const MAX_REDIRECTS: usize = 5;
@@ -47,6 +48,27 @@ impl SiteClient {
         }
 
         Ok(self.http.head(url).await?)
+    }
+}
+
+impl SiteClient {
+    /// Returns the status and at most `limit` bytes of the body, never buffering more.
+    pub async fn get_limited(&self, url: &str, limit: usize) -> laravel::Result<(u16, Vec<u8>)> {
+        if !Url::parse(url).is_ok_and(|url| is_allowed(&url)) {
+            return Err(io::Error::other("the URL isn't allowed").into());
+        }
+
+        let response = self.http.get(url).stream().await?;
+        let status = response.status().as_u16();
+        let mut chunks = response.chunks();
+        let mut body = Vec::new();
+
+        while body.len() < limit {
+            let Some(chunk) = chunks.try_next().await? else { break };
+            body.extend_from_slice(&chunk[..chunk.len().min(limit - body.len())]);
+        }
+
+        Ok((status, body))
     }
 }
 

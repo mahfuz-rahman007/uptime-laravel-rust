@@ -16,6 +16,8 @@ struct CheckView<'a> {
 struct Tile<'a> {
     id: i64,
     url: &'a str,
+    expected_status: Option<i32>,
+    keyword: Option<&'a str>,
     checks: Vec<CheckView<'a>>,
 }
 
@@ -33,11 +35,13 @@ pub async fn index() -> laravel::Result<Page> {
         .map(|site| Tile {
             id: site.id,
             url: &site.url,
+            expected_status: site.expected_status,
+            keyword: site.keyword.as_deref(),
             checks: recent
                 .iter()
                 .rev()
                 .filter(|check| check.url == site.url)
-                .map(|check| CheckView { check, health: check.health() })
+                .map(|check| CheckView { check, health: check.health(site.expected_status) })
                 .collect(),
         })
         .collect();

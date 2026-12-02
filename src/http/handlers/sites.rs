@@ -12,6 +12,10 @@ use crate::services::is_public_url;
 pub struct StoreSite {
     #[validate(bail, required, max_length(255), url, unique(Site::url), PublicUrl)]
     url: String,
+    #[validate(between(100, 599))]
+    expected_status: Option<i32>,
+    #[validate(max_length(100))]
+    keyword: Option<String>,
 }
 
 pub async fn store(Valid(form): Valid<StoreSite>) -> laravel::Result<Redirect> {

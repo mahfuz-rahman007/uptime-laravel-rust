@@ -126,3 +126,72 @@ async fn latest_status(url: &str) -> laravel::Result<Option<i32>> {
 
     Ok(check.status)
 }
+
+#[laravel::test]
+async fn a_missing_keyword_or_wrong_status_makes_a_site_down(app: Application) -> laravel::Result<()> {
+    let _http = client::fake()
+        .with("keyword.example", client::response().body("hello world"))
+        .with("status.example", 200);
+    create!(Site {
+        url: "https://keyword.example",
+        keyword: "goodbye"
+    })
+    .await?;
+    create!(Site {
+        url: "https://status.example",
+        expected_status: 201
+    })
+    .await?;
+    let sites = Site::query().count().await? as usize;
+
+    app.tick("check-sites").await?;
+
+    app.get("/uptime")
+        .await
+        .assert_inertia()
+        .equals(&format!("sites.{}.checks.0.health", sites - 2), "down")
+        .equals(&format!("sites.{}.checks.0.health", sites - 1), "down");
+    app.assert_database_has("site_checks", json!({ "url": "https://keyword.example", "keyword_found": false }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_found_keyword_keeps_a_site_up(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("keyword.example", client::response().body("hello world"));
+    create!(Site {
+        url: "https://keyword.example",
+        keyword: "world"
+    })
+    .await?;
+    let sites = Site::query().count().await? as usize;
+
+    app.tick("check-sites").await?;
+
+    http.assert_sent(|request| request.method() == laravel::http::Method::GET && request.url().contains("keyword.example"));
+    app.get("/uptime")
+        .await
+        .assert_inertia()
+        .equals(&format!("sites.{}.checks.0.health", sites - 1), "up");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_first_megabyte_of_a_body_is_searched(app: Application) -> laravel::Result<()> {
+    let body = format!("{}needle", "x".repeat(1024 * 1024));
+    let _http = client::fake().with("big.example", client::response().body(body));
+    create!(Site {
+        url: "https://big.example",
+        keyword: "needle"
+    })
+    .await?;
+
+    app.tick("check-sites").await?;
+
+    app.assert_database_has("site_checks", json!({ "url": "https://big.example", "keyword_found": false }))
+        .await;
+
+    Ok(())
+}

@@ -73,3 +73,26 @@ async fn deleting_a_site_removes_only_its_own_checks(app: Application) -> larave
 async fn deleting_a_missing_site_returns_a_404(app: Application) {
     app.delete("/sites/999999").await.assert_not_found();
 }
+
+#[laravel::test]
+async fn expectations_are_saved_and_validated(app: Application) -> laravel::Result<()> {
+    app.post("/sites")
+        .form([("url", "https://1.1.1.1"), ("expected_status", "204"), ("keyword", "ok")])
+        .await
+        .assert_redirect_to("/uptime")
+        .assert_valid(&[]);
+    app.assert_database_has("sites", json!({ "url": "https://1.1.1.1", "expected_status": 204, "keyword": "ok" }))
+        .await;
+
+    let too_long = "k".repeat(101);
+    for (status, keyword) in [("99", "ok"), ("600", "ok"), ("abc", "ok"), ("200", too_long.as_str())] {
+        app.post("/sites")
+            .from("/uptime")
+            .form([("url", "https://8.8.8.8"), ("expected_status", status), ("keyword", keyword)])
+            .await
+            .assert_redirect_back_with_errors(&[if keyword.len() > 100 { "keyword" } else { "expected_status" }]);
+    }
+    app.assert_database_missing("sites", json!({ "url": "https://8.8.8.8" })).await;
+
+    Ok(())
+}

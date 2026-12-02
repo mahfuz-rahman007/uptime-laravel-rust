@@ -82,9 +82,40 @@ function AddSite() {
                             {processing ? 'Adding…' : 'Add site'}
                         </button>
                     </div>
+                    <div className="flex flex-col gap-3 sm:flex-row">
+                        <input
+                            name="expected_status"
+                            type="number"
+                            min={100}
+                            max={599}
+                            aria-label="Expected status (optional)"
+                            placeholder="Expected status, e.g. 200"
+                            aria-invalid={errors.expected_status ? true : undefined}
+                            className="min-w-0 rounded border border-[#706f6c] px-3 py-2 text-sm sm:flex-1"
+                        />
+                        <input
+                            name="keyword"
+                            type="text"
+                            maxLength={100}
+                            aria-label="Keyword to find in the page (optional)"
+                            placeholder="Keyword the page must contain"
+                            aria-invalid={errors.keyword ? true : undefined}
+                            className="min-w-0 rounded border border-[#706f6c] px-3 py-2 text-sm sm:flex-1"
+                        />
+                    </div>
                     {errors.url && (
                         <p id="url-error" role="alert" className="text-sm text-red-700">
                             {errors.url}
+                        </p>
+                    )}
+                    {errors.expected_status && (
+                        <p id="expected_status-error" role="alert" className="text-sm text-red-700">
+                            {errors.expected_status}
+                        </p>
+                    )}
+                    {errors.keyword && (
+                        <p id="keyword-error" role="alert" className="text-sm text-red-700">
+                            {errors.keyword}
                         </p>
                     )}
                 </div>

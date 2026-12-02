@@ -7,6 +7,7 @@ pub struct SiteCheck {
     pub url: String,
     pub status: Option<i32>,
     pub response_ms: i64,
+    pub keyword_found: Option<bool>,
     pub created_at: Timestamp,
 }
 
@@ -21,19 +22,27 @@ pub enum Health {
 }
 
 impl Health {
-    fn classify(status: Option<i32>, response_ms: i64) -> Self {
-        match status {
-            None => Health::Down,
-            Some(status) if status >= 400 => Health::Down,
-            Some(_) if response_ms >= SLOW_MS => Health::Degraded,
-            Some(_) => Health::Up,
+    fn classify(status: Option<i32>, response_ms: i64, expected: Option<i32>, keyword_found: Option<bool>) -> Self {
+        let acceptable = match (status, expected) {
+            (None, _) => false,
+            (Some(status), Some(expected)) => status == expected,
+            (Some(status), None) => status < 400,
+        };
+
+        if !acceptable || keyword_found == Some(false) {
+            Health::Down
+        } else if response_ms >= SLOW_MS {
+            Health::Degraded
+        } else {
+            Health::Up
         }
     }
 }
 
 impl SiteCheck {
-    pub fn health(&self) -> Health {
-        Health::classify(self.status, self.response_ms)
+    /// `expected` is the status the site is configured to return, if any.
+    pub fn health(&self, expected: Option<i32>) -> Health {
+        Health::classify(self.status, self.response_ms, expected, self.keyword_found)
     }
 }
 
@@ -43,11 +52,22 @@ mod tests {
 
     #[test]
     fn classifies_health_at_the_boundaries() {
-        assert_eq!(Health::classify(Some(200), 999), Health::Up);
-        assert_eq!(Health::classify(Some(200), 1000), Health::Degraded);
-        assert_eq!(Health::classify(Some(399), 10), Health::Up);
-        assert_eq!(Health::classify(Some(400), 10), Health::Down);
-        assert_eq!(Health::classify(Some(503), 5000), Health::Down);
-        assert_eq!(Health::classify(None, 0), Health::Down);
+        let up = |status, ms| Health::classify(status, ms, None, None);
+
+        assert_eq!(up(Some(200), 999), Health::Up);
+        assert_eq!(up(Some(200), 1000), Health::Degraded);
+        assert_eq!(up(Some(399), 10), Health::Up);
+        assert_eq!(up(Some(400), 10), Health::Down);
+        assert_eq!(up(Some(503), 5000), Health::Down);
+        assert_eq!(up(None, 0), Health::Down);
+    }
+
+    #[test]
+    fn expectations_override_the_default_rules() {
+        assert_eq!(Health::classify(Some(404), 10, Some(404), None), Health::Up);
+        assert_eq!(Health::classify(Some(200), 10, Some(404), None), Health::Down);
+        assert_eq!(Health::classify(Some(200), 10, None, Some(true)), Health::Up);
+        assert_eq!(Health::classify(Some(200), 10, None, Some(false)), Health::Down);
+        assert_eq!(Health::classify(Some(200), 2000, Some(200), Some(true)), Health::Degraded);
     }
 }
