@@ -36,25 +36,37 @@ struct IncidentView<'a> {
     duration_secs: Option<i64>,
 }
 
+/// Checks from the last 24 hours, optionally only those of one site.
+pub async fn last_day(url: Option<&str>) -> laravel::Result<Vec<SiteCheck>> {
+    let cutoff = laravel::now().minus(24.hours()).timestamp();
+    let mut query = SiteCheck::query().filter(SiteCheck::created_at.ge(cutoff));
+    if let Some(url) = url {
+        query = query.filter(SiteCheck::url.eq(url));
+    }
+
+    query.order_by(SiteCheck::id).get().await
+}
+
+/// The site's checks within `window` (oldest first) and their stats.
+pub fn site_checks<'a>(site: &Site, window: &'a [SiteCheck]) -> (Vec<&'a SiteCheck>, Stats) {
+    let checks: Vec<_> = window.iter().filter(|check| check.url == site.url).collect();
+    let stats = Stats::from_checks(
+        checks
+            .iter()
+            .map(|check| (check.health(site.expected_status), check.status.map(|_| check.response_ms))),
+    );
+
+    (checks, stats)
+}
+
 pub async fn index() -> laravel::Result<Page> {
     let sites = Site::query().order_by(Site::id).get().await?;
-
-    let cutoff = laravel::now().minus(24.hours()).timestamp();
-    let window = SiteCheck::query()
-        .filter(SiteCheck::created_at.ge(cutoff))
-        .order_by(SiteCheck::id)
-        .get()
-        .await?;
+    let window = last_day(None).await?;
 
     let tiles: Vec<_> = sites
         .iter()
         .map(|site| {
-            let checks: Vec<_> = window.iter().filter(|check| check.url == site.url).collect();
-            let stats = Stats::from_checks(
-                checks
-                    .iter()
-                    .map(|check| (check.health(site.expected_status), check.status.map(|_| check.response_ms))),
-            );
+            let (checks, stats) = site_checks(site, &window);
 
             Tile {
                 id: site.id,
