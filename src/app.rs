@@ -1,9 +1,12 @@
 use laravel::foundation::ApplicationBuilder;
-use laravel::{Application, inertia, model};
+use laravel::prelude::*;
+use laravel::{inertia, model};
 
+use crate::actions::check_sites;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
+use crate::services::SiteClient;
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -11,6 +14,17 @@ pub fn configure() -> ApplicationBuilder {
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
+        })
+        .with_services(|app| {
+            app.instance(SiteClient::new());
+        })
+        .with_ticks(|ticks, _| {
+            // ponytail: one local server, use the scheduler with on_one_runner if this runs on several...
+            ticks
+                .every(30.seconds(), check_sites)
+                .name("check-sites")
+                .immediately()
+                .when(|host| host.is_server());
         })
         .with_routing(|routing, _| {
             routing

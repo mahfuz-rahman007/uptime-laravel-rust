@@ -1,1 +1,4 @@
+pub mod sites;
+pub mod test_page;
+pub mod uptime;
 pub mod welcome;
