@@ -1,4 +1,4 @@
-import { Form, router } from '@inertiajs/react';
+import { Form, Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 type Health = 'up' | 'degraded' | 'down';
@@ -52,6 +52,9 @@ export default function Uptime({ sites, incidents }: Props) {
             <main className="mx-auto flex max-w-5xl flex-col gap-8">
                 <header className="flex flex-wrap items-baseline justify-between gap-2">
                     <h1 className="text-2xl font-medium">Uptime wall</h1>
+                    <Link href="/performance" className="text-sm underline underline-offset-4">
+                        Performance
+                    </Link>
                     <p className="text-sm text-[#706f6c]">
                         <span className={updatedAt ? 'text-emerald-700' : ''}>
                             {updatedAt ? `● live · ${updatedAt}` : '○ connecting'}

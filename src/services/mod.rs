@@ -1,5 +1,6 @@
 mod certificate;
 mod live_feed;
+pub mod perf;
 mod site_client;
 
 pub use certificate::not_after;

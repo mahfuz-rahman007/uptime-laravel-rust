@@ -4,10 +4,10 @@ use laravel::prelude::*;
 use laravel::{inertia, model};
 
 use crate::actions::check_sites;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::{HandleInertiaRequests, example_middleware, record_latency};
 use crate::models::User;
 use crate::routes;
-use crate::services::{LiveFeed, SiteClient};
+use crate::services::{LiveFeed, SiteClient, perf};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -19,6 +19,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_services(|app| {
             app.instance(SiteClient::new());
             app.instance(LiveFeed::new());
+            perf::init();
         })
         .with_ticks(|ticks, _| {
             // ponytail: one local server, use the scheduler with on_one_runner if this runs on several...
@@ -37,7 +38,8 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests))
+                web.prepend(record_latency)
+                    .append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
             });
             middleware.api(|api| {

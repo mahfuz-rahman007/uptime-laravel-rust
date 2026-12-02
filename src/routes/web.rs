@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::{live, sites, status, test_page, uptime, welcome};
+use crate::http::handlers::{live, performance, sites, status, test_page, uptime, welcome};
 use laravel::http::middleware::{CacheHeaders, PreventRequestForgery, Throttle};
 use laravel::session::StartSession;
 
@@ -8,6 +8,7 @@ pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
     route.get("/test", test_page::show);
     route.get("/uptime", uptime::index);
+    route.get("/performance", performance::show);
     route.get("/uptime/live", live::stream);
     route.middleware(Throttle::per_minute(10).bucket("sites-write")).group(|route| {
         route.post("/sites", sites::store);
