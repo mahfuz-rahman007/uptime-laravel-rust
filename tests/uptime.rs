@@ -147,6 +147,41 @@ async fn a_certificate_near_expiry_degrades_and_an_expired_one_is_down(app: Appl
     Ok(())
 }
 
+#[laravel::test]
+async fn tiles_carry_24h_stats_and_a_site_without_checks_has_none(app: Application) -> laravel::Result<()> {
+    let site = create!(Site {
+        url: "https://stats.example"
+    })
+    .await?;
+    let empty = create!(Site {
+        url: "https://empty.example"
+    })
+    .await?;
+    for (status, response_ms) in [(200, 10), (200, 20), (200, 30), (500, 40)] {
+        create!(SiteCheck {
+            url: &site.url,
+            status,
+            response_ms
+        })
+        .await?;
+    }
+
+    let sites = Site::query().order_by(Site::id).get().await?;
+    let at = |id| sites.iter().position(|s| s.id == id).unwrap();
+    let (a, b) = (at(site.id), at(empty.id));
+    app.get("/uptime")
+        .await
+        .assert_inertia()
+        .equals(&format!("sites.{a}.stats.checks"), 4)
+        .equals(&format!("sites.{a}.stats.uptime_pct"), 75.0)
+        .equals(&format!("sites.{a}.stats.p50_ms"), 20)
+        .equals(&format!("sites.{a}.stats.p99_ms"), 40)
+        .equals(&format!("sites.{b}.stats.checks"), 0)
+        .missing(&format!("sites.{b}.checks.0"));
+
+    Ok(())
+}
+
 async fn latest_status(url: &str) -> laravel::Result<Option<i32>> {
     let check = SiteCheck::query()
         .filter(SiteCheck::url.eq(url))

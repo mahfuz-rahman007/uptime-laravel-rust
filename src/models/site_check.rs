@@ -62,9 +62,88 @@ impl SiteCheck {
     }
 }
 
+/// Uptime and latency over a window of checks.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct Stats {
+    pub checks: usize,
+    pub uptime_pct: Option<f64>,
+    pub p50_ms: Option<i64>,
+    pub p95_ms: Option<i64>,
+    pub p99_ms: Option<i64>,
+}
+
+impl Stats {
+    /// Each item is a check's health and its latency, `None` when nothing answered (so failures don't skew percentiles).
+    pub fn from_checks(checks: impl IntoIterator<Item = (Health, Option<i64>)>) -> Self {
+        let (mut total, mut not_down) = (0usize, 0usize);
+        let mut latencies = Vec::new();
+
+        for (health, ms) in checks {
+            total += 1;
+            not_down += (health != Health::Down) as usize;
+            latencies.extend(ms);
+        }
+        latencies.sort_unstable();
+
+        // Nearest-rank: the smallest value with at least p% of samples at or below it.
+        let percentile = |p: usize| {
+            let rank = (p * latencies.len()).div_ceil(100);
+            latencies.get(rank.saturating_sub(1)).copied()
+        };
+
+        Stats {
+            checks: total,
+            uptime_pct: (total > 0).then(|| not_down as f64 * 100.0 / total as f64),
+            p50_ms: percentile(50),
+            p95_ms: percentile(95),
+            p99_ms: percentile(99),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stats_of_no_checks_are_empty() {
+        let stats = Stats::from_checks([]);
+
+        assert_eq!(stats, Stats { checks: 0, uptime_pct: None, p50_ms: None, p95_ms: None, p99_ms: None });
+    }
+
+    #[test]
+    fn stats_of_a_single_check_use_its_value_everywhere() {
+        let stats = Stats::from_checks([(Health::Up, Some(42))]);
+
+        assert_eq!(stats, Stats { checks: 1, uptime_pct: Some(100.0), p50_ms: Some(42), p95_ms: Some(42), p99_ms: Some(42) });
+    }
+
+    #[test]
+    fn stats_use_nearest_rank_percentiles() {
+        // 1..=100 shuffled: the pN value is N.
+        let checks = (1..=100).rev().map(|ms| (Health::Up, Some(ms)));
+        let stats = Stats::from_checks(checks);
+
+        assert_eq!((stats.p50_ms, stats.p95_ms, stats.p99_ms), (Some(50), Some(95), Some(99)));
+        // Ten samples: rank ceil(0.5 * 10) = 5th, ceil(0.95 * 10) = 10th.
+        let ten = Stats::from_checks((1..=10).map(|ms| (Health::Up, Some(ms * 10))));
+        assert_eq!((ten.p50_ms, ten.p95_ms), (Some(50), Some(100)));
+    }
+
+    #[test]
+    fn only_down_checks_count_against_uptime_and_unanswered_ones_skip_latency() {
+        let stats = Stats::from_checks([
+            (Health::Up, Some(10)),
+            (Health::Degraded, Some(2000)),
+            (Health::Down, None),
+            (Health::Down, Some(30)),
+        ]);
+
+        assert_eq!(stats.uptime_pct, Some(50.0));
+        assert_eq!(stats.checks, 4);
+        assert_eq!(stats.p50_ms, Some(30));
+    }
 
     #[test]
     fn classifies_health_at_the_boundaries() {

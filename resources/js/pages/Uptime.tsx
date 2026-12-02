@@ -11,9 +11,18 @@ interface Check {
     created_at: string;
 }
 
+interface Stats {
+    checks: number;
+    uptime_pct: number | null;
+    p50_ms: number | null;
+    p95_ms: number | null;
+    p99_ms: number | null;
+}
+
 interface Site {
     id: number;
     url: string;
+    stats: Stats;
     checks: Check[];
 }
 
@@ -139,6 +148,11 @@ function SiteRow({ site }: { site: Site }) {
                         : 'Not checked yet'}
                     {latest?.cert_days != null && ` · cert: ${latest.cert_days} days`}
                 </p>
+                {site.stats.uptime_pct !== null && (
+                    <p className="text-xs text-[#706f6c] tabular-nums">
+                        {`24h: ${site.stats.uptime_pct.toFixed(2)}% up · p50/p95/p99 ${site.stats.p50_ms ?? '–'}/${site.stats.p95_ms ?? '–'}/${site.stats.p99_ms ?? '–'} ms · ${site.stats.checks} checks`}
+                    </p>
+                )}
             </div>
 
             <Status check={latest} />
