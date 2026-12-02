@@ -5,6 +5,7 @@ type Health = 'up' | 'degraded' | 'down';
 interface Check {
     id: number;
     health: Health;
+    cert_days: number | null;
     status: number | null;
     response_ms: number;
     created_at: string;
@@ -136,6 +137,7 @@ function SiteRow({ site }: { site: Site }) {
                     {latest
                         ? `${describe(latest)} · checked at ${latest.created_at.slice(11, 19)} UTC`
                         : 'Not checked yet'}
+                    {latest?.cert_days != null && ` · cert: ${latest.cert_days} days`}
                 </p>
             </div>
 

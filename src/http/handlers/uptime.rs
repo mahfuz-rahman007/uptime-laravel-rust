@@ -10,6 +10,7 @@ struct CheckView<'a> {
     #[serde(flatten)]
     check: &'a SiteCheck,
     health: Health,
+    cert_days: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -41,7 +42,11 @@ pub async fn index() -> laravel::Result<Page> {
                 .iter()
                 .rev()
                 .filter(|check| check.url == site.url)
-                .map(|check| CheckView { check, health: check.health(site.expected_status) })
+                .map(|check| CheckView {
+                    check,
+                    health: check.health(site.expected_status),
+                    cert_days: check.cert_days_left(),
+                })
                 .collect(),
         })
         .collect();

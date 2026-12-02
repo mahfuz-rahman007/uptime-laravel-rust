@@ -117,6 +117,36 @@ async fn uptime_page_includes_each_checks_health(app: Application) -> laravel::R
     Ok(())
 }
 
+#[laravel::test]
+async fn a_certificate_near_expiry_degrades_and_an_expired_one_is_down(app: Application) -> laravel::Result<()> {
+    let site = create!(Site {
+        url: "https://cert.example"
+    })
+    .await?;
+    for days in [30, 5, -2] {
+        create!(SiteCheck {
+            url: &site.url,
+            status: 200,
+            response_ms: 50,
+            cert_expires_at: laravel::now().plus(days.days()).plus(1.hour()),
+        })
+        .await?;
+    }
+
+    let sites = Site::query().count().await? as usize;
+    let last = sites - 1;
+    app.get("/uptime")
+        .await
+        .assert_inertia()
+        .equals(&format!("sites.{last}.checks.0.health"), "up")
+        .equals(&format!("sites.{last}.checks.0.cert_days"), 30)
+        .equals(&format!("sites.{last}.checks.1.health"), "degraded")
+        .equals(&format!("sites.{last}.checks.2.health"), "down")
+        .equals(&format!("sites.{last}.checks.2.cert_days"), -2);
+
+    Ok(())
+}
+
 async fn latest_status(url: &str) -> laravel::Result<Option<i32>> {
     let check = SiteCheck::query()
         .filter(SiteCheck::url.eq(url))
