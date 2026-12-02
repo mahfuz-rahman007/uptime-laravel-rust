@@ -7,6 +7,7 @@ interface Check {
     id: number;
     health: Health;
     cert_days: number | null;
+    keyword_found: boolean | null;
     status: number | null;
     response_ms: number;
     created_at: string;
@@ -23,6 +24,8 @@ interface Stats {
 interface Site {
     id: number;
     url: string;
+    expected_status: number | null;
+    keyword: string | null;
     stats: Stats;
     checks: Check[];
 }
@@ -297,5 +300,9 @@ const BADGE: Record<Health, { label: string; text: string }> = {
 };
 
 function describe(check: Check) {
-    return check.status === null ? 'No response' : `HTTP ${check.status}`;
+    if (check.status === null) {
+        return 'No response';
+    }
+
+    return `HTTP ${check.status}${check.keyword_found === false ? ' · keyword missing' : ''}`;
 }
